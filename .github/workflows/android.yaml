@@ -1,10 +1,10 @@
 
+
 name: Build NEXLOCK v2.0 APK
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -28,14 +28,31 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Debug APK
-        run: gradle assembleDebug
+      - name: Find Android Project
+        id: project
+        shell: bash
+        run: |
+          GRADLE_DIR=$(find . -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -not -path './.git/*' \
+            -printf '%h\n' | head -n 1)
 
-      - name: Upload NEXLOCK APK
+          if [ -z "$GRADLE_DIR" ]; then
+            echo "Gradle project not found!"
+            echo "Check whether ZIP contents were extracted."
+            exit 1
+          fi
+
+          echo "dir=$GRADLE_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project found: $GRADLE_DIR"
+
+      - name: Build Debug APK
+        run: gradle -p "${{ steps.project.outputs.dir }}" assembleDebug
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NEXLOCK-v2-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
           
