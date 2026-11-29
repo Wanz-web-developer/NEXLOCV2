@@ -1,5 +1,4 @@
 
-
 name: Build NEXLOCK v2.0 APK
 
 on:
@@ -12,7 +11,6 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -28,31 +26,40 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Find Android Project
-        id: project
-        shell: bash
+      - name: Extract Android Project
         run: |
-          GRADLE_DIR=$(find . -type f \
-            \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -not -path './.git/*' \
-            -printf '%h\n' | head -n 1)
+          mkdir -p extracted
+          ZIP=$(find . -maxdepth 2 -name '*.zip' | head -n 1)
 
-          if [ -z "$GRADLE_DIR" ]; then
-            echo "Gradle project not found!"
-            echo "Check whether ZIP contents were extracted."
+          if [ -z "$ZIP" ]; then
+            echo "Project ZIP not found!"
             exit 1
           fi
 
-          echo "dir=$GRADLE_DIR" >> "$GITHUB_OUTPUT"
-          echo "Project found: $GRADLE_DIR"
+          unzip -q "$ZIP" -d extracted
 
-      - name: Build Debug APK
+      - name: Locate Gradle Project
+        id: project
+        run: |
+          FILE=$(find extracted -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "Gradle settings file not found!"
+            exit 1
+          fi
+
+          DIR=$(dirname "$FILE")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
         run: gradle -p "${{ steps.project.outputs.dir }}" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NEXLOCK-v2-debug-apk
-          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           
